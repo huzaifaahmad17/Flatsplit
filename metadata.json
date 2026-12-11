@@ -1,0 +1,6 @@
+{
+  "name": "FlatSplit",
+  "description": "Real-time shared flat expense management with flexible participant splits, custom expense sections, QR and OTP invites, immutable activity logs, two-step payment confirmations, bill deadlines, and CSV/PDF reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

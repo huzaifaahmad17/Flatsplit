@@ -1,0 +1,200 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and active flat preference.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "activeFlatId": { "type": "string" },
+        "remindersEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": ["uid", "displayName", "remindersEnabled", "createdAt", "updatedAt"]
+    },
+    "FlatInvite": {
+      "title": "FlatInvite",
+      "description": "QR and 6-digit OTP invite lookup mapping to a shared flat.",
+      "type": "object",
+      "properties": {
+        "flatId": { "type": "string" },
+        "flatName": { "type": "string" },
+        "otpCode": { "type": "string" },
+        "targetMemberId": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "expiresAtMillis": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["flatId", "flatName", "otpCode", "createdByUid", "expiresAtMillis", "active", "createdAt", "updatedAt"]
+    },
+    "Flat": {
+      "title": "Flat",
+      "description": "Shared apartment group with flexible member list, admins, and active invite metadata.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "currencySymbol": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "adminUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "demoFlat": { "type": "boolean" },
+        "activeInviteCode": { "type": "string" },
+        "activeOtpCode": { "type": "string" },
+        "inviteExpiresAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "currencySymbol", "createdByUid", "adminUids", "memberUids", "demoFlat", "createdAt", "updatedAt"]
+    },
+    "FlatMember": {
+      "title": "FlatMember",
+      "description": "Flatmate member record inside a flat (supports both linked Google accounts and managed member slots).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "linkedUid": { "type": "string" },
+        "role": { "type": "string", "enum": ["ADMIN", "MEMBER"] },
+        "avatarColorHex": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "role", "avatarColorHex", "active", "memberUids", "createdAt", "updatedAt"]
+    },
+    "ExpenseSection": {
+      "title": "ExpenseSection",
+      "description": "Custom or default expense section with due date, recurrence, and default participants.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "accentHex": { "type": "integer" },
+        "description": { "type": "string" },
+        "defaultParticipantIds": { "type": "array" },
+        "dueDayOfMonth": { "type": "integer" },
+        "nextDueDateMillis": { "type": "integer" },
+        "recurrence": { "type": "string", "enum": ["NONE", "MONTHLY", "WEEKLY"] },
+        "archived": { "type": "boolean" },
+        "lastPaymentAtMillis": { "type": "integer" },
+        "createdByMemberId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "iconKey", "accentHex", "defaultParticipantIds", "dueDayOfMonth", "nextDueDateMillis", "recurrence", "archived", "lastPaymentAtMillis", "createdByMemberId", "memberUids", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Shared bill or food order with flexible participant splits, receipt thumbnail, and soft-deletion support.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "amountPaise": { "type": "integer" },
+        "paidByMemberId": { "type": "string" },
+        "sectionId": { "type": "string" },
+        "sectionName": { "type": "string" },
+        "category": { "type": "string" },
+        "notes": { "type": "string" },
+        "expenseDateMillis": { "type": "integer" },
+        "splitMode": { "type": "string", "enum": ["ALL_EQUAL", "SELECTED_EQUAL", "EXACT", "PERCENTAGE", "SHARES"] },
+        "participants": { "type": "array" },
+        "participantIds": { "type": "array" },
+        "foodOrder": { "type": "boolean" },
+        "deliveryPlatform": { "type": "string" },
+        "orderId": { "type": "string" },
+        "itemDetails": { "type": "string" },
+        "receiptBase64": { "type": "string" },
+        "deleted": { "type": "boolean" },
+        "deletedReason": { "type": "string" },
+        "deletedByMemberId": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "amountPaise", "paidByMemberId", "sectionId", "sectionName", "category", "expenseDateMillis", "splitMode", "participants", "participantIds", "foodOrder", "deleted", "createdByUid", "memberUids", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Two-step flatmate settlement record (PENDING -> CONFIRMED / REJECTED).",
+      "type": "object",
+      "properties": {
+        "fromMemberId": { "type": "string" },
+        "toMemberId": { "type": "string" },
+        "amountPaise": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PENDING", "CONFIRMED", "REJECTED"] },
+        "notes": { "type": "string" },
+        "receiptBase64": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "confirmedByUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromMemberId", "toMemberId", "amountPaise", "status", "createdByUid", "memberUids", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Append-only transparent audit entry recording every flat mutation.",
+      "type": "object",
+      "properties": {
+        "actorMemberId": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actionType": { "type": "string" },
+        "summary": { "type": "string" },
+        "amountPaise": { "type": "integer" },
+        "sectionId": { "type": "string" },
+        "sectionName": { "type": "string" },
+        "previousValue": { "type": "string" },
+        "newValue": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorMemberId", "actorName", "actionType", "summary", "amountPaise", "createdByUid", "memberUids", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile scoped strictly to owner uid."
+    },
+    "/flatInvites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/FlatInvite" },
+      "description": "Direct-get invite records for QR and 6-digit OTP joining."
+    },
+    "/flats/{flatId}": {
+      "schema": { "$ref": "#/entities/Flat" },
+      "description": "Shared flat group documents."
+    },
+    "/flats/{flatId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/FlatMember" },
+      "description": "Members belonging to a shared flat."
+    },
+    "/flats/{flatId}/sections/{sectionId}": {
+      "schema": { "$ref": "#/entities/ExpenseSection" },
+      "description": "Custom and default expense sections with deadlines."
+    },
+    "/flats/{flatId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Shared expenses and food orders with flexible splits."
+    },
+    "/flats/{flatId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Settlement payments with two-step confirmation."
+    },
+    "/flats/{flatId}/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Append-only audit trail for complete transparency."
+    }
+  }
+}

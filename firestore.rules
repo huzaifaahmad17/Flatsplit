@@ -1,0 +1,410 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidStringList(listVal, minLen, maxLen) {
+      return listVal is list &&
+             listVal.size() >= minLen &&
+             listVal.size() <= maxLen &&
+             (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function flatDoc(flatId) {
+      return get(/databases/$(database)/documents/flats/$(flatId)).data;
+    }
+
+    function isFlatAdmin(flatId) {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/flats/$(flatId)) &&
+             request.auth.uid in flatDoc(flatId).adminUids;
+    }
+
+    function isFlatMemberOnWrite(flatId) {
+      return isSignedIn() && (
+        (exists(/databases/$(database)/documents/flats/$(flatId)) &&
+         request.auth.uid in get(/databases/$(database)/documents/flats/$(flatId)).data.memberUids) ||
+        (existsAfter(/databases/$(database)/documents/flats/$(flatId)) &&
+         request.auth.uid in getAfter(/databases/$(database)/documents/flats/$(flatId)).data.memberUids)
+      );
+    }
+
+    function isValidUserProfile(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             isValidOptionalString(data, 'email', 120) &&
+             isValidOptionalString(data, 'photoUrl', 500) &&
+             isValidOptionalString(data, 'activeFlatId', 128) &&
+             data.remindersEnabled is bool;
+    }
+
+    function isValidFlatInvite(data) {
+      return data.flatId is string && isValidId(data.flatId) &&
+             data.flatName is string && data.flatName.size() >= 1 && data.flatName.size() <= 80 &&
+             data.otpCode is string && data.otpCode.size() >= 6 && data.otpCode.size() <= 16 &&
+             isValidOptionalString(data, 'targetMemberId', 128) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.expiresAtMillis is int && data.expiresAtMillis >= 0 &&
+             data.active is bool;
+    }
+
+    function isValidFlat(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.currencySymbol is string && data.currencySymbol.size() >= 1 && data.currencySymbol.size() <= 6 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidStringList(data.adminUids, 1, 20) &&
+             isValidStringList(data.memberUids, 1, 30) &&
+             data.demoFlat is bool &&
+             isValidOptionalString(data, 'activeInviteCode', 32) &&
+             isValidOptionalString(data, 'activeOtpCode', 16) &&
+             (!('inviteExpiresAtMillis' in data) || data.inviteExpiresAtMillis == null || (data.inviteExpiresAtMillis is int && data.inviteExpiresAtMillis >= 0));
+    }
+
+    function isValidFlatMember(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             isValidOptionalString(data, 'email', 120) &&
+             isValidOptionalString(data, 'linkedUid', 128) &&
+             data.role in ['ADMIN', 'MEMBER'] &&
+             data.avatarColorHex is int &&
+             data.active is bool &&
+             isValidStringList(data.memberUids, 1, 30);
+    }
+
+    function isValidExpenseSection(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 40 &&
+             data.accentHex is int &&
+             isValidOptionalString(data, 'description', 300) &&
+             isValidStringList(data.defaultParticipantIds, 0, 30) &&
+             data.dueDayOfMonth is int && data.dueDayOfMonth >= 0 && data.dueDayOfMonth <= 31 &&
+             data.nextDueDateMillis is int && data.nextDueDateMillis >= 0 &&
+             data.recurrence in ['NONE', 'MONTHLY', 'WEEKLY'] &&
+             data.archived is bool &&
+             data.lastPaymentAtMillis is int && data.lastPaymentAtMillis >= 0 &&
+             data.createdByMemberId is string && data.createdByMemberId.size() >= 1 && data.createdByMemberId.size() <= 128 &&
+             isValidStringList(data.memberUids, 1, 30);
+    }
+
+    function isValidExpense(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.amountPaise is int && data.amountPaise > 0 && data.amountPaise <= 1000000000 &&
+             data.paidByMemberId is string && data.paidByMemberId.size() >= 1 && data.paidByMemberId.size() <= 128 &&
+             data.sectionId is string && data.sectionId.size() >= 1 && data.sectionId.size() <= 128 &&
+             data.sectionName is string && data.sectionName.size() >= 1 && data.sectionName.size() <= 60 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             isValidOptionalString(data, 'notes', 600) &&
+             data.expenseDateMillis is int && data.expenseDateMillis > 0 &&
+             data.splitMode in ['ALL_EQUAL', 'SELECTED_EQUAL', 'EXACT', 'PERCENTAGE', 'SHARES', 'ITEMS'] &&
+             data.participants is list && data.participants.size() >= 1 && data.participants.size() <= 30 &&
+             data.participants[0] is map &&
+             isValidStringList(data.participantIds, 1, 30) &&
+             (!('productItems' in data) || data.productItems == null || (data.productItems is list && data.productItems.size() <= 40)) &&
+             data.foodOrder is bool &&
+             isValidOptionalString(data, 'deliveryPlatform', 40) &&
+             isValidOptionalString(data, 'orderId', 80) &&
+             isValidOptionalString(data, 'itemDetails', 600) &&
+             isValidOptionalString(data, 'receiptBase64', 250000) &&
+             data.deleted is bool &&
+             isValidOptionalString(data, 'deletedReason', 200) &&
+             isValidOptionalString(data, 'deletedByMemberId', 128) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidStringList(data.memberUids, 1, 30);
+    }
+
+    function isValidPayment(data) {
+      return data.fromMemberId is string && data.fromMemberId.size() >= 1 && data.fromMemberId.size() <= 128 &&
+             data.toMemberId is string && data.toMemberId.size() >= 1 && data.toMemberId.size() <= 128 &&
+             data.fromMemberId != data.toMemberId &&
+             data.amountPaise is int && data.amountPaise > 0 && data.amountPaise <= 1000000000 &&
+             data.status in ['PENDING', 'CONFIRMED', 'REJECTED'] &&
+             isValidOptionalString(data, 'notes', 300) &&
+             isValidOptionalString(data, 'receiptBase64', 250000) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidOptionalString(data, 'confirmedByUid', 128) &&
+             isValidStringList(data.memberUids, 1, 30);
+    }
+
+    function isValidActivityLog(data) {
+      return data.actorMemberId is string && data.actorMemberId.size() >= 1 && data.actorMemberId.size() <= 128 &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 60 &&
+             data.actionType is string && data.actionType.size() >= 1 && data.actionType.size() <= 50 &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 240 &&
+             data.amountPaise is int && data.amountPaise >= 0 &&
+             isValidOptionalString(data, 'sectionId', 128) &&
+             isValidOptionalString(data, 'sectionName', 60) &&
+             isValidOptionalString(data, 'previousValue', 300) &&
+             isValidOptionalString(data, 'newValue', 300) &&
+             isValidOptionalString(data, 'reason', 300) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidStringList(data.memberUids, 1, 30);
+    }
+
+    // 1. User profiles (PII protected: owner only)
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list: if false;
+      allow create: if isSignedIn() &&
+                       isValidId(uid) &&
+                       request.auth.uid == uid &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().keys().hasAll(['uid', 'displayName', 'remindersEnabled', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'displayName', 'email', 'photoUrl', 'activeFlatId', 'remindersEnabled', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(uid) &&
+                       request.auth.uid == uid &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'activeFlatId', 'remindersEnabled', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+    }
+
+    // 2. Flat Invites (get by exact code only, never list)
+    match /flatInvites/{inviteCode} {
+      allow get: if isSignedIn() && isValidId(inviteCode);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+                       isValidId(inviteCode) &&
+                       incoming().keys().hasAll(['flatId', 'flatName', 'otpCode', 'createdByUid', 'expiresAtMillis', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['flatId', 'flatName', 'otpCode', 'targetMemberId', 'createdByUid', 'expiresAtMillis', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidFlatInvite(incoming()) &&
+                       (
+                         (exists(/databases/$(database)/documents/flats/$(incoming().flatId)) &&
+                          request.auth.uid in get(/databases/$(database)/documents/flats/$(incoming().flatId)).data.adminUids) ||
+                         (existsAfter(/databases/$(database)/documents/flats/$(incoming().flatId)) &&
+                          request.auth.uid in getAfter(/databases/$(database)/documents/flats/$(incoming().flatId)).data.adminUids)
+                       );
+      allow update: if isSignedIn() &&
+                       isValidId(inviteCode) &&
+                       isValidFlatInvite(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().flatId == existing().flatId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isFlatAdmin(existing().flatId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['flatName', 'otpCode', 'targetMemberId', 'expiresAtMillis', 'active', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(inviteCode) && (existing().createdByUid == request.auth.uid || isFlatAdmin(existing().flatId));
+    }
+
+    // 3. Flats (shared flat groups)
+    match /flats/{flatId} {
+      allow get: if isSignedIn() && isValidId(flatId) && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+      allow create: if isSignedIn() &&
+                       isValidId(flatId) &&
+                       incoming().keys().hasAll(['name', 'currencySymbol', 'createdByUid', 'adminUids', 'memberUids', 'demoFlat', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'currencySymbol', 'createdByUid', 'adminUids', 'memberUids', 'demoFlat', 'activeInviteCode', 'activeOtpCode', 'inviteExpiresAtMillis', 'createdAt', 'updatedAt']) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       request.auth.uid in incoming().adminUids &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidFlat(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(flatId) &&
+                       isValidFlat(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         // Action 1: Flat admin updates flat configuration, admins, or invite code
+                         (request.auth.uid in existing().adminUids &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'currencySymbol', 'adminUids', 'memberUids', 'demoFlat', 'activeInviteCode', 'activeOtpCode', 'inviteExpiresAtMillis', 'updatedAt'])) ||
+                         // Action 2: Authenticated user joins via active invite code (appends ONLY their own UID)
+                         (('activeInviteCode' in existing()) &&
+                          existing().activeInviteCode is string &&
+                          exists(/databases/$(database)/documents/flatInvites/$(existing().activeInviteCode)) &&
+                          get(/databases/$(database)/documents/flatInvites/$(existing().activeInviteCode)).data.active == true &&
+                          get(/databases/$(database)/documents/flatInvites/$(existing().activeInviteCode)).data.flatId == flatId &&
+                          incoming().memberUids.hasAll(existing().memberUids) &&
+                          incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                          request.auth.uid in incoming().memberUids &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']))
+                       );
+      allow delete: if isSignedIn() && isValidId(flatId) && request.auth.uid in existing().adminUids;
+
+      // 3a. Flat Members
+      match /members/{memberId} {
+        allow get: if isSignedIn() && isValidId(flatId) && isValidId(memberId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow create: if isSignedIn() &&
+                         isValidId(flatId) &&
+                         isValidId(memberId) &&
+                         incoming().keys().hasAll(['name', 'role', 'avatarColorHex', 'active', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'email', 'linkedUid', 'role', 'avatarColorHex', 'active', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidFlatMember(incoming()) &&
+                         isFlatMemberOnWrite(flatId);
+        allow update: if isSignedIn() &&
+                         isValidId(flatId) &&
+                         isValidId(memberId) &&
+                         isValidFlatMember(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         request.auth.uid in existing().memberUids &&
+                         (
+                           (isFlatAdmin(flatId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'linkedUid', 'role', 'avatarColorHex', 'active', 'memberUids', 'updatedAt'])) ||
+                           ((!('linkedUid' in existing()) || existing().linkedUid == null || existing().linkedUid == '') &&
+                            incoming().linkedUid == request.auth.uid &&
+                            incoming().role == existing().role &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['linkedUid', 'email', 'updatedAt']))
+                         );
+        allow delete: if isSignedIn() && isValidId(flatId) && isValidId(memberId) && isFlatAdmin(flatId);
+      }
+
+      // 3b. Custom Expense Sections
+      match /sections/{sectionId} {
+        allow get: if isSignedIn() && isValidId(flatId) && isValidId(sectionId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow create: if isSignedIn() &&
+                         isValidId(flatId) &&
+                         isValidId(sectionId) &&
+                         incoming().keys().hasAll(['name', 'iconKey', 'accentHex', 'defaultParticipantIds', 'dueDayOfMonth', 'nextDueDateMillis', 'recurrence', 'archived', 'lastPaymentAtMillis', 'createdByMemberId', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'iconKey', 'accentHex', 'description', 'defaultParticipantIds', 'dueDayOfMonth', 'nextDueDateMillis', 'recurrence', 'archived', 'lastPaymentAtMillis', 'createdByMemberId', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidExpenseSection(incoming()) &&
+                         isFlatMemberOnWrite(flatId);
+        allow update: if isSignedIn() &&
+                         isValidId(flatId) &&
+                         isValidId(sectionId) &&
+                         isValidExpenseSection(incoming()) &&
+                         incoming().createdByMemberId == existing().createdByMemberId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         request.auth.uid in existing().memberUids &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'iconKey', 'accentHex', 'description', 'defaultParticipantIds', 'dueDayOfMonth', 'nextDueDateMillis', 'recurrence', 'archived', 'lastPaymentAtMillis', 'memberUids', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidId(flatId) && isValidId(sectionId) && isFlatAdmin(flatId);
+      }
+
+      // 3c. Expenses & Food Orders (soft deletion preferred)
+      match /expenses/{expenseId} {
+        allow get: if isSignedIn() && isValidId(flatId) && isValidId(expenseId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow create: if isSignedIn() &&
+                         isValidId(flatId) &&
+                         isValidId(expenseId) &&
+                         incoming().keys().hasAll(['title', 'amountPaise', 'paidByMemberId', 'sectionId', 'sectionName', 'category', 'expenseDateMillis', 'splitMode', 'participants', 'participantIds', 'foodOrder', 'deleted', 'createdByUid', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['title', 'amountPaise', 'paidByMemberId', 'sectionId', 'sectionName', 'category', 'notes', 'expenseDateMillis', 'splitMode', 'participants', 'participantIds', 'productItems', 'foodOrder', 'deliveryPlatform', 'orderId', 'itemDetails', 'receiptBase64', 'deleted', 'deletedReason', 'deletedByMemberId', 'createdByUid', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().createdByUid == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidExpense(incoming()) &&
+                         isFlatMemberOnWrite(flatId);
+        allow update: if isSignedIn() &&
+                         isValidId(flatId) &&
+                         isValidId(expenseId) &&
+                         isValidExpense(incoming()) &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         request.auth.uid in existing().memberUids &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'amountPaise', 'paidByMemberId', 'sectionId', 'sectionName', 'category', 'notes', 'expenseDateMillis', 'splitMode', 'participants', 'participantIds', 'productItems', 'foodOrder', 'deliveryPlatform', 'orderId', 'itemDetails', 'receiptBase64', 'deleted', 'deletedReason', 'deletedByMemberId', 'memberUids', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidId(flatId) && isValidId(expenseId) && isFlatAdmin(flatId) && flatDoc(flatId).demoFlat == true;
+      }
+
+      // 3d. Payments & Settlements (two-step confirmation + terminal state lock)
+      match /payments/{paymentId} {
+        allow get: if isSignedIn() && isValidId(flatId) && isValidId(paymentId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow create: if isSignedIn() &&
+                         isValidId(flatId) &&
+                         isValidId(paymentId) &&
+                         incoming().keys().hasAll(['fromMemberId', 'toMemberId', 'amountPaise', 'status', 'createdByUid', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['fromMemberId', 'toMemberId', 'amountPaise', 'status', 'notes', 'receiptBase64', 'createdByUid', 'confirmedByUid', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().status == 'PENDING' &&
+                         incoming().createdByUid == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidPayment(incoming()) &&
+                         isFlatMemberOnWrite(flatId);
+        allow update: if isSignedIn() &&
+                         isValidId(flatId) &&
+                         isValidId(paymentId) &&
+                         isValidPayment(incoming()) &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         request.auth.uid in existing().memberUids &&
+                         (
+                           // Confirm or reject a pending payment
+                           (existing().status == 'PENDING' &&
+                            incoming().status in ['CONFIRMED', 'REJECTED'] &&
+                            incoming().confirmedByUid == request.auth.uid &&
+                            incoming().fromMemberId == existing().fromMemberId &&
+                            incoming().toMemberId == existing().toMemberId &&
+                            incoming().amountPaise == existing().amountPaise &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'confirmedByUid', 'notes', 'updatedAt'])) ||
+                           // Admin syncs memberUids without altering settlement state
+                           (isFlatAdmin(flatId) &&
+                            incoming().status == existing().status &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']))
+                         );
+        allow delete: if isSignedIn() && isValidId(flatId) && isValidId(paymentId) && isFlatAdmin(flatId) && flatDoc(flatId).demoFlat == true;
+      }
+
+      // 3e. Activity Logs (append-only audit trail)
+      match /activityLogs/{logId} {
+        allow get: if isSignedIn() && isValidId(flatId) && isValidId(logId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow create: if isSignedIn() &&
+                         isValidId(flatId) &&
+                         isValidId(logId) &&
+                         incoming().keys().hasAll(['actorMemberId', 'actorName', 'actionType', 'summary', 'amountPaise', 'createdByUid', 'memberUids', 'createdAt']) &&
+                         incoming().keys().hasOnly(['actorMemberId', 'actorName', 'actionType', 'summary', 'amountPaise', 'sectionId', 'sectionName', 'previousValue', 'newValue', 'reason', 'createdByUid', 'memberUids', 'createdAt']) &&
+                         incoming().createdByUid == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         isValidActivityLog(incoming()) &&
+                         isFlatMemberOnWrite(flatId);
+        // Never allow modifying log content; only allow flat admin to propagate new memberUids for newly joined flatmates
+        allow update: if isSignedIn() &&
+                         isValidId(flatId) &&
+                         isValidId(logId) &&
+                         isValidActivityLog(incoming()) &&
+                         isFlatAdmin(flatId) &&
+                         incoming().memberUids.hasAll(existing().memberUids) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids']);
+        // Audit history cannot be erased on live flats; only clearing demo data on a demo flat is permitted
+        allow delete: if isSignedIn() && isValidId(flatId) && isValidId(logId) && isFlatAdmin(flatId) && flatDoc(flatId).demoFlat == true;
+      }
+    }
+  }
+}
